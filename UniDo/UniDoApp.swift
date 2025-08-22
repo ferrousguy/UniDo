@@ -9,9 +9,9 @@ import SwiftUI
 
 @main
 struct UniDoApp: App {
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
-        }
+  var body: some Scene {
+    WindowGroup {
+      ContentView()
     }
+  }
 }
