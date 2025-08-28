@@ -1,13 +1,23 @@
+//
+//  ActionDispatcherTests.swift
+//  UniDo
+//
+//  Created by Joben Gohlke on 8/27/25.
+//
+
+import XCTest
+@testable import UniDo
+
 class ActionDispatcherTests: XCTestCase {
     var dispatcher: ActionDispatcher!
-    var store: TodoStoreV3!
+    var store: TodoStore!
     var authService: AuthService!
     
     @MainActor
     override func setUp() async throws {
         try await super.setUp()
         
-        store = TodoStoreV3()
+        store = TodoStore()
         authService = AuthService()
         dispatcher = ActionDispatcher(store: store, authService: authService)
     }
@@ -53,7 +63,7 @@ class ActionDispatcherTests: XCTestCase {
         var list = TodoList(name: "Test", ownerId: "user123")
         let todo = Todo(title: "Test Todo")
         list.todos.append(todo)
-        await store.appendList(list)
+        store.appendList(list)
         
         let action = ToggleTodoAction(todo: todo, list: list)
         
