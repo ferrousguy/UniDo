@@ -10,6 +10,8 @@ import SwiftUI
 struct TodoListsView: View {
   @Environment(TodoStore.self) var todoStore
   @Environment(AuthService.self) var authService
+  @Environment(\.requireAuth) var requireAuth
+  @Environment(\.performAsync) var performAsync
   
   @State private var showingCreateList = false
   @State private var newListName = ""
@@ -19,20 +21,15 @@ struct TodoListsView: View {
       List {
         ForEach(todoStore.lists) { list in
           NavigationLink(destination: TodoListDetailView(list: list)) {
-            VStack(alignment: .leading) {
-              Text(list.name)
-                .font(.headline)
-              if list.isShared {
-                Text("Shared")
-                  .font(.caption)
-                  .foregroundColor(.blue)
-              }
-            }
+            TodoListRow(list: list)
           }
         }
         .onDelete { indexSet in
-          indexSet.forEach { index in
-            todoStore.deleteList(todoStore.lists[index])
+          requireAuth {
+            guard let user = authService.currentUser else { return }
+            indexSet.forEach { index in
+              _ = todoStore.deleteList(todoStore.lists[index], userId: user.id.uuidString)
+            }
           }
         }
       }
@@ -40,7 +37,9 @@ struct TodoListsView: View {
       .toolbar {
         ToolbarItem(placement: .navigationBarTrailing) {
           Button("Add List") {
-            showingCreateList = true
+            requireAuth {
+              showingCreateList = true
+            }
           }
         }
         ToolbarItem(placement: .navigationBarLeading) {
@@ -51,10 +50,15 @@ struct TodoListsView: View {
       }
       .alert("New List", isPresented: $showingCreateList) {
         TextField("List name", text: $newListName)
+        
         Button("Create") {
-          todoStore.createList(name: newListName)
-          newListName = ""
+          requireAuth {
+            guard let user = authService.currentUser else { return }
+            _ = todoStore.createList(name: newListName, userId: user.id.uuidString)
+            newListName = ""
+          }
         }
+        
         Button("Cancel", role: .cancel) {
           newListName = ""
         }

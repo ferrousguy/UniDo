@@ -8,14 +8,16 @@
 import SwiftUI
 
 struct TodoListDetailView: View {
-  let list: TodoList
   @Environment(TodoStore.self) var todoStore
   @Environment(AuthService.self) var authService
+  @Environment(\.requireAuth) var requireAuth
+  @Environment(\.performAsync) var performAsync
+
+  let list: TodoList
   
   @State private var newTodoTitle = ""
   @State private var showingShareSheet = false
   @State private var shareEmail = ""
-  @State private var showingError = false
   
   var body: some View {
     List {
@@ -23,9 +25,9 @@ struct TodoListDetailView: View {
         ForEach(list.todos) { todo in
           HStack {
             Image(systemName: todo.isCompleted ? "checkmark.circle.fill" : "circle")
-              .foregroundColor(todo.isCompleted ? .green : .gray)
+              .foregroundStyle(todo.isCompleted ? .green : .gray)
               .onTapGesture {
-                todoStore.toggleTodo(todo, in: list)
+                _ = todoStore.toggleTodo(todo, in: list)
               }
             
             Text(todo.title)
@@ -36,12 +38,14 @@ struct TodoListDetailView: View {
         
         HStack {
           TextField("Add new todo", text: $newTodoTitle)
-            .textFieldStyle(RoundedBorderTextFieldStyle())
+            .textFieldStyle(.roundedBorder)
           
           Button("Add") {
-            if !newTodoTitle.isEmpty {
-              todoStore.addTodo(to: list, title: newTodoTitle)
-              newTodoTitle = ""
+            requireAuth {
+              if !newTodoTitle.isEmpty {
+                _ = todoStore.addTodo(to: list, title: newTodoTitle)
+                newTodoTitle = ""
+              }
             }
           }
           .disabled(newTodoTitle.isEmpty)
@@ -53,7 +57,8 @@ struct TodoListDetailView: View {
           ForEach(list.sharedWith, id: \.self) { email in
             HStack {
               Image(systemName: "person.circle")
-                .foregroundColor(.blue)
+                .foregroundStyle(.blue)
+              
               Text(email)
             }
           }
@@ -61,13 +66,12 @@ struct TodoListDetailView: View {
       }
     }
     .navigationTitle(list.name)
-    .navigationBarTitleDisplayMode(.large)
     .toolbar {
       ToolbarItem(placement: .navigationBarTrailing) {
-        Button(action: {
-          showingShareSheet = true
-        }) {
-          Image(systemName: "square.and.arrow.up")
+        Button("Share") {
+          requireAuth {
+            showingShareSheet = true
+          }
         }
       }
     }
@@ -77,24 +81,17 @@ struct TodoListDetailView: View {
         .keyboardType(.emailAddress)
       
       Button("Share") {
-        Task {
-          await todoStore.shareList(list, withEmail: shareEmail)
+        performAsync {
+          _ = await todoStore.shareList(list, withEmail: shareEmail)
           shareEmail = ""
         }
       }
+      
       Button("Cancel", role: .cancel) {
         shareEmail = ""
       }
     } message: {
       Text("Enter the email address of the person you want to share this list with.")
-    }
-    .alert("Error", isPresented: $showingError) {
-      Button("OK") { }
-    } message: {
-      Text(todoStore.error ?? "An error occurred")
-    }
-    .onReceive(todoStore.$error) { error in
-      showingError = error != nil
     }
   }
 }

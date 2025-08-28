@@ -13,66 +13,52 @@ class TodoStore {
   var isLoading = false
   var error: String?
   
-  private let authService: AuthService
-  
-  init(authService: AuthService) {
-    self.authService = authService
-  }
-  
-  func createList(name: String) {
-    guard let user = authService.currentUser else {
-      error = "Must be logged in to create lists"
-      return
-    }
-    
-    let newList = TodoList(name: name, ownerId: user.id.uuidString)
+  func createList(name: String, userId: String) -> TodoList? {
+    let newList = TodoList(name: name, ownerId: userId)
     lists.append(newList)
+    return newList
   }
   
-  func deleteList(_ list: TodoList) {
-    guard let user = authService.currentUser,
-          list.ownerId == user.id.uuidString else {
+  func deleteList(_ list: TodoList, userId: String) -> Bool {
+    guard list.ownerId == userId else {
       error = "Can only delete your own lists"
-      return
+      return false
     }
     
     lists.removeAll { $0.id == list.id }
+    return true
   }
   
-  func shareList(_ list: TodoList, withEmail email: String) async {
-    guard authService.currentUser != nil else {
-      error = "Must be logged in to share"
-      return
-    }
-    
+  func shareList(_ list: TodoList, withEmail email: String) async -> Bool {
     isLoading = true
+    defer { isLoading = false }
     // Simulate API call
     try? await Task.sleep(nanoseconds: 1_000_000_000)
     
     if let index = lists.firstIndex(where: { $0.id == list.id }) {
       lists[index].sharedWith.append(email)
+      return true
     }
-    isLoading = false
+    return false
   }
   
-  func addTodo(to list: TodoList, title: String) {
-    guard authService.currentUser != nil else {
-      error = "Must be logged in"
-      return
+  func addTodo(to list: TodoList, title: String) -> Todo? {
+    guard let index = lists.firstIndex(where: { $0.id == list.id }) else {
+      return nil
     }
     
-    if let index = lists.firstIndex(where: { $0.id == list.id }) {
-      let todo = Todo(title: title)
-      lists[index].todos.append(todo)
-    }
+    let todo = Todo(title: title)
+    lists[index].todos.append(todo)
+    return todo
   }
   
-  func toggleTodo(_ todo: Todo, in list: TodoList) {
+  func toggleTodo(_ todo: Todo, in list: TodoList) -> Bool {
     guard let listIndex = lists.firstIndex(where: { $0.id == list.id }),
           let todoIndex = lists[listIndex].todos.firstIndex(where: { $0.id == todo.id }) else {
-      return
+      return false
     }
     
     lists[listIndex].todos[todoIndex].isCompleted.toggle()
+    return true
   }
 }
