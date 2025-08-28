@@ -8,10 +8,8 @@
 import SwiftUI
 
 struct TodoListDetailView: View {
-  @Environment(TodoStore.self) var todoStore
-  @Environment(AuthService.self) var authService
-  @Environment(\.requireAuth) var requireAuth
-  @Environment(\.performAsync) var performAsync
+  @Environment(TodoStore.self) var store
+  @Environment(ActionDispatcher.self) var dispatcher
 
   let list: TodoList
   
@@ -19,15 +17,26 @@ struct TodoListDetailView: View {
   @State private var showingShareSheet = false
   @State private var shareEmail = ""
   
+  private var currentList: TodoList {
+    store.lists.first { $0.id == list.id } ?? list
+  }
+  
   var body: some View {
     List {
       Section("Todos") {
-        ForEach(list.todos) { todo in
+        ForEach(currentList.todos) { todo in
           HStack {
             Image(systemName: todo.isCompleted ? "checkmark.circle.fill" : "circle")
               .foregroundStyle(todo.isCompleted ? .green : .gray)
               .onTapGesture {
-                _ = todoStore.toggleTodo(todo, in: list)
+                Task {
+                  await dispatcher.dispatch(
+                    ToggleTodoAction(
+                      todo: todo,
+                      list: currentList
+                    )
+                  )
+                }
               }
             
             Text(todo.title)
@@ -41,20 +50,24 @@ struct TodoListDetailView: View {
             .textFieldStyle(.roundedBorder)
           
           Button("Add") {
-            requireAuth {
-              if !newTodoTitle.isEmpty {
-                _ = todoStore.addTodo(to: list, title: newTodoTitle)
-                newTodoTitle = ""
-              }
+            Task {
+              _ = await dispatcher.dispatch(
+                AddTodoAction(
+                  list: currentList,
+                  title: newTodoTitle,
+                  userId: "" // filled by dispatcher
+                )
+              )
+              newTodoTitle = ""
             }
           }
           .disabled(newTodoTitle.isEmpty)
         }
       }
       
-      if list.isShared {
+      if currentList.isShared {
         Section("Shared With") {
-          ForEach(list.sharedWith, id: \.self) { email in
+          ForEach(currentList.sharedWith, id: \.self) { email in
             HStack {
               Image(systemName: "person.circle")
                 .foregroundStyle(.blue)
@@ -65,13 +78,11 @@ struct TodoListDetailView: View {
         }
       }
     }
-    .navigationTitle(list.name)
+    .navigationTitle(currentList.name)
     .toolbar {
       ToolbarItem(placement: .navigationBarTrailing) {
         Button("Share") {
-          requireAuth {
-            showingShareSheet = true
-          }
+          showingShareSheet = true
         }
       }
     }
@@ -81,8 +92,14 @@ struct TodoListDetailView: View {
         .keyboardType(.emailAddress)
       
       Button("Share") {
-        performAsync {
-          _ = await todoStore.shareList(list, withEmail: shareEmail)
+        Task {
+          _ = await dispatcher.dispatch(
+            ShareListAction(
+              list: currentList,
+              withEmail: shareEmail,
+              userId: ""
+            )
+          )
           shareEmail = ""
         }
       }

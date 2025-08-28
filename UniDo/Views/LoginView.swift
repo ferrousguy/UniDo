@@ -9,6 +9,7 @@ import SwiftUI
 
 struct LoginView: View {
   @Environment(AuthService.self) var authService
+  @Environment(ActionDispatcher.self) var dispatcher
   
   @State private var email = ""
   @State private var password = ""
@@ -27,6 +28,7 @@ struct LoginView: View {
       Button("Login") {
         Task {
           await authService.login(email: email, password: password)
+          await dispatcher.retryPendingAction()
         }
       }
       .disabled(authService.isLoading)
