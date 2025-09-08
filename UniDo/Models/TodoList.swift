@@ -7,7 +7,7 @@
 
 import Foundation
 
-struct TodoList: Identifiable, Codable {
+struct TodoList: Identifiable, Codable, Equatable {
   var id = UUID()
   var name: String
   var ownerId: String

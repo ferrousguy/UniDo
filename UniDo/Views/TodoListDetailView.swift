@@ -8,58 +8,63 @@
 import SwiftUI
 
 struct TodoListDetailView: View {
-  @Environment(TodoStore.self) var store
-  @Environment(ActionDispatcher.self) var dispatcher
-
   let list: TodoList
+  @Environment(TodoStore.self) var store
+  @Environment(AuthService.self) var authService
   
   @State private var newTodoTitle = ""
-  @State private var showingShareSheet = false
+  @State private var showingShare = false
   @State private var shareEmail = ""
   
+  // Always get fresh list from state
   private var currentList: TodoList {
-    store.lists.first { $0.id == list.id } ?? list
+    store.state.lists.first { $0.id == list.id } ?? list
   }
   
   var body: some View {
     List {
-      Section("Todos") {
+      Section("Todos (\(currentList.todos.count))") {
         ForEach(currentList.todos) { todo in
           HStack {
             Image(systemName: todo.isCompleted ? "checkmark.circle.fill" : "circle")
-              .foregroundStyle(todo.isCompleted ? .green : .gray)
+              .foregroundColor(todo.isCompleted ? .green : .gray)
               .onTapGesture {
-                Task {
-                  await dispatcher.dispatch(
-                    ToggleTodoAction(
-                      todo: todo,
-                      list: currentList
-                    )
-                  )
-                }
+                store.dispatch(.toggleTodo(
+                  listId: currentList.id,
+                  todoId: todo.id
+                ))
               }
             
             Text(todo.title)
               .strikethrough(todo.isCompleted)
               .foregroundColor(todo.isCompleted ? .gray : .primary)
+            
+            Spacer()
+            
+            Button(action: {
+              store.dispatch(.deleteTodo(
+                listId: currentList.id,
+                todoId: todo.id,
+                userId: authService.currentUser?.id.uuidString ?? ""
+              ))
+            }) {
+              Image(systemName: "trash")
+                .foregroundColor(.red)
+            }
           }
         }
         
         HStack {
-          TextField("Add new todo", text: $newTodoTitle)
-            .textFieldStyle(.roundedBorder)
+          TextField("New todo", text: $newTodoTitle)
+            .textFieldStyle(RoundedBorderTextFieldStyle())
           
           Button("Add") {
-            Task {
-              _ = await dispatcher.dispatch(
-                AddTodoAction(
-                  list: currentList,
-                  title: newTodoTitle,
-                  userId: "" // filled by dispatcher
-                )
-              )
-              newTodoTitle = ""
-            }
+            store.dispatch(.addTodo(
+              listId: currentList.id,
+              title: newTodoTitle,
+              userId: authService.currentUser?.id.uuidString ?? ""
+            ))
+            newTodoTitle = ""
           }
           .disabled(newTodoTitle.isEmpty)
         }
@@ -70,9 +75,21 @@ struct TodoListDetailView: View {
           ForEach(currentList.sharedWith, id: \.self) { email in
             HStack {
               Image(systemName: "person.circle")
-                .foregroundStyle(.blue)
-              
+                .foregroundColor(.blue)
               Text(email)
+              
+              Spacer()
+              
+              Button(action: {
+                store.dispatch(.unshareList(
+                  listId: currentList.id,
+                  email: email,
+                  userId: authService.currentUser?.id.uuidString ?? ""
+                ))
+              }) {
+                Image(systemName: "xmark.circle")
+                  .foregroundColor(.red)
+              }
             }
           }
         }
@@ -82,33 +99,26 @@ struct TodoListDetailView: View {
     .toolbar {
       ToolbarItem(placement: .navigationBarTrailing) {
         Button("Share") {
-          showingShareSheet = true
+          showingShare = true
         }
       }
     }
-    .alert("Share List", isPresented: $showingShareSheet) {
-      TextField("Email address", text: $shareEmail)
+    .alert("Share List", isPresented: $showingShare) {
+      TextField("Email", text: $shareEmail)
         .textInputAutocapitalization(.never)
         .keyboardType(.emailAddress)
       
       Button("Share") {
-        Task {
-          _ = await dispatcher.dispatch(
-            ShareListAction(
-              list: currentList,
-              withEmail: shareEmail,
-              userId: ""
-            )
-          )
-          shareEmail = ""
-        }
+        store.dispatch(.shareList(
+          listId: currentList.id,
+          email: shareEmail,
+          userId: authService.currentUser?.id.uuidString ?? ""
+        ))
+        shareEmail = ""
       }
-      
       Button("Cancel", role: .cancel) {
         shareEmail = ""
       }
-    } message: {
-      Text("Enter the email address of the person you want to share this list with.")
     }
   }
 }

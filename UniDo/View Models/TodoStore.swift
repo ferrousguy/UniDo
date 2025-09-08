@@ -5,37 +5,59 @@
 //  Created by Joben Gohlke on 8/22/25.
 //
 
-import SwiftUI
+import Observation
 
 @Observable
+@MainActor
 class TodoStore {
-  private(set) var lists: [TodoList] = []
-  private(set) var isLoading = false
-  private(set) var lastError: String?
+  private(set) var state = TodoState()
+  private var middlewares: [Middleware] = []
   
-  func appendList(_ list: TodoList) {
-    lists.append(list)
+  private var stateHistory: [TodoState] = []
+  private let maxHistorySize = 50
+  
+  init(middlewares: [Middleware] = []) {
+    self.middlewares = middlewares
+    self.stateHistory = [state]
   }
   
-  func removeList(_ list: TodoList) {
-    lists.removeAll { $0.id == list.id }
-  }
-  
-  func updateList(_ list: TodoList) {
-    if let index = lists.firstIndex(where: { $0.id == list.id }) {
-      lists[index] = list
+  func dispatch(_ action: TodoAction) {
+    for middleware in middlewares {
+      middleware.process(action: action, state: state, dispatch: dispatch)
     }
+    
+    // Reduce
+    let oldState = state
+    state = todoReducer(state: state, action: action)
+    
+    // Track history
+    stateHistory.append(state)
+    if stateHistory.count > maxHistorySize {
+      stateHistory.removeFirst()
+    }
+    
+    // Log state changes in debug
+    #if DEBUG
+    if oldState != state {
+      print("Action: \(action)")
+      print("State changed: \(oldState) -> \(state)")
+    }
+    #endif
   }
   
-  func getList(_ id: UUID) -> TodoList? {
-    lists.first { $0.id == id }
+  func rewindToState(at index: Int) {
+    guard index >= 0, index < stateHistory.count else { return }
+    state = stateHistory[index]
+    stateHistory = Array(stateHistory.prefix(index + 1))
   }
   
-  func setLoading(_ loading: Bool) {
-    isLoading = loading
+  var canUndo: Bool {
+    stateHistory.count > 1
   }
   
-  func setError(_ error: String?) {
-    lastError = error
-  }  
+  func undo() {
+    guard stateHistory.count > 1 else { return }
+    stateHistory.removeLast()
+    state = stateHistory.last!
+  }
 }

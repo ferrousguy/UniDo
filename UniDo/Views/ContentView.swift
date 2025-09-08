@@ -8,18 +8,21 @@
 import SwiftUI
 
 struct ContentView: View {
-  @State private var authService = AuthService()
-  @State private var store = TodoStore()
-  @State private var dispatcher: ActionDispatcher
+  @State private var authService: AuthService
+  @State private var store: TodoStore
+  
   
   init() {
     let auth = AuthService()
-    let store = TodoStore()
-    let dispatcher = ActionDispatcher(store: store, authService: auth)
-    
+    let store = TodoStore(middlewares: [
+      AuthMiddleware(authService: auth),
+      SideEffectsMiddleware(),
+      LoggingMiddleware(),
+      AnalyticsMiddleware()
+    ])
+          
     self._authService = State(initialValue: auth)
     self._store = State(initialValue: store)
-    self._dispatcher = State(initialValue: dispatcher)
   }
   
   var body: some View {
@@ -27,22 +30,18 @@ struct ContentView: View {
       if authService.isLoggedIn {
         TodoListsView()
           .environment(store)
-          .environment(dispatcher)
           .environment(authService)
       } else {
         LoginView()
           .environment(authService)
-          .environment(dispatcher)
       }
     }
-    .alert("Authentication Required", isPresented: .constant(dispatcher.pendingAuthAction != nil)) {
-      Button("Login") {
-        // Navigate to login
+    .alert("Error", isPresented: .constant(store.state.lastError != nil)) {
+      Button("OK") {
+        store.dispatch(.setError(nil))
       }
-      
-      Button("Cancel", role: .cancel) {
-        dispatcher.pendingAuthAction = nil
-      }
+    } message: {
+      Text(store.state.lastError ?? "")
     }
   }
 }

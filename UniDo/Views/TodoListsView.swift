@@ -9,44 +9,38 @@ import SwiftUI
 
 struct TodoListsView: View {
   @Environment(TodoStore.self) var store
-  @Environment(ActionDispatcher.self) var dispatcher
   @Environment(AuthService.self) var authService
   
   @State private var showingCreateList = false
   @State private var newListName = ""
+  @State private var showingDebugPanel = false
   
   var body: some View {
     NavigationStack {
       List {
-        ForEach(store.lists) { list in
+        ForEach(store.state.lists) { list in
           NavigationLink(destination: TodoListDetailView(list: list)) {
             TodoListRow(list: list)
           }
         }
         .onDelete { indexSet in
           indexSet.forEach { index in
-            let list = store.lists[index]
-            Task {
-              await dispatcher.dispatch(
-                DeleteListAction(
-                  list: list,
-                  userId: "" // filled by dispatcher
-                )
-              )
-            }
+            let list = store.state.lists[index]
+            store.dispatch(.deleteList(id: list.id, userId: authService.currentUser?.id.uuidString ?? ""))
           }
         }
       }
       .navigationTitle("Todo Lists")
       .toolbar {
+        ToolbarItem(placement: .navigationBarLeading) {
+          Button("Debug") {
+            showingDebugPanel = true
+          }
+        }
+        
         ToolbarItem(placement: .navigationBarTrailing) {
           Button("Add List") {
             showingCreateList = true
-          }
-        }
-        ToolbarItem(placement: .navigationBarLeading) {
-          Button("Logout") {
-            authService.logout()
           }
         }
       }
@@ -54,26 +48,24 @@ struct TodoListsView: View {
         TextField("List name", text: $newListName)
         
         Button("Create") {
-          Task {
-            await dispatcher.dispatch(
-              CreateListAction(
-                name: newListName,
-                userId: "" // filled by dispatcher
-              )
-            )
-          }
+          store.dispatch(.createList(name: newListName, userId: authService.currentUser?.id.uuidString ?? ""))
+          newListName = ""
         }
         
         Button("Cancel", role: .cancel) {
           newListName = ""
         }
       }
+      .sheet(isPresented: $showingDebugPanel, content: {
+        DebugPanelView()
+          .environment(store)
+      })
       .overlay {
-        if dispatcher.isExecuting {
-          ProgressView()
-            .scaleEffect(1.5)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.black.opacity(0.2))
+        if store.state.isLoading {
+          ProgressView("Loading...")
+            .padding()
+            .background(Color.black.opacity(0.5))
+            .cornerRadius(10)
         }
       }
     }

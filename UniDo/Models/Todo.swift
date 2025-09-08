@@ -7,7 +7,7 @@
 
 import Foundation
 
-struct Todo: Identifiable, Codable {
+struct Todo: Identifiable, Codable, Equatable {
   var id = UUID()
   var title: String
   var isCompleted: Bool = false
